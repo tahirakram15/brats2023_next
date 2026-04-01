@@ -14,4 +14,3 @@ Thumbs.db
 outputs/
 *.pt
 *.ckpt
-data/
