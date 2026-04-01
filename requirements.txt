@@ -1,0 +1,5 @@
+torch==2.11.0
+monai==1.5.2
+nibabel
+numpy
+pytest
