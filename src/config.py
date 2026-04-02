@@ -5,7 +5,7 @@ from typing import Literal
 @dataclass
 class Config:
     data_dir: str = "C:\\Users\\sakra\\Documents\\Repositories\\Data"
-    output_dir: str = "C:\\Users\\sakra\\Documents\\Repositories\\outputs"
+    output_dir: str = "C:\\Users\\sakra\\Documents\\Repositories\\outputs\\masks"
 
     model_name: str = "segresnet"
 
