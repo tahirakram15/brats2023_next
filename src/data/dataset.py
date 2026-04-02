@@ -8,60 +8,66 @@ from torch.utils.data import DataLoader
 from src.config import Config
 from src.data import get_test_transforms, get_train_transforms, get_val_transforms
 
+
 def build_file_list(data_dir: str, require_label: bool = True) -> list[dict[str, str | list[str]]]:
     data_dir = os.path.abspath(data_dir)
 
-    case_dirs = sorted(
-        [p for p in glob(os.path.join(data_dir, "*")) if os.path.isdir(p)]
-    )
+    case_dirs = sorted([path for path in glob(os.path.join(data_dir, "*")) if os.path.isdir(path)])
 
-    if case_dirs:
-        files: list[dict[str, str | list[str]]] = []
-        for case_dir in case_dirs:
-            case_id = os.path.basename(case_dir)
+    brats_files: list[dict[str, str | list[str]]] = []
+    for case_dir in case_dirs:
+        case_id = os.path.basename(case_dir)
 
-            image_paths = [
-                os.path.join(case_dir, f"{case_id}-t1c.nii.gz"),
-                os.path.join(case_dir, f"{case_id}-t1n.nii.gz"),
-                os.path.join(case_dir, f"{case_id}-t2f.nii.gz"),
-                os.path.join(case_dir, f"{case_id}-t2w.nii.gz"),
-            ]
+        image_paths = [
+            os.path.join(case_dir, f"{case_id}-t1c.nii.gz"),
+            os.path.join(case_dir, f"{case_id}-t1n.nii.gz"),
+            os.path.join(case_dir, f"{case_id}-t2f.nii.gz"),
+            os.path.join(case_dir, f"{case_id}-t2w.nii.gz"),
+        ]
 
-            if not all(os.path.exists(p) for p in image_paths):
+        if not all(os.path.exists(path) for path in image_paths):
+            continue
+
+        item: dict[str, str | list[str]] = {"image": image_paths}
+
+        label_path = os.path.join(case_dir, f"{case_id}-seg.nii.gz")
+        if require_label:
+            if not os.path.exists(label_path):
                 continue
+            item["label"] = label_path
 
-            item: dict[str, str | list[str]] = {"image": image_paths}
+        brats_files.append(item)
 
-            label_path = os.path.join(case_dir, f"{case_id}-seg.nii.gz")
-            if require_label:
-                if not os.path.exists(label_path):
-                    continue
-                item["label"] = label_path
-
-            files.append(item)
-
-        if not files:
-            raise FileNotFoundError(f"No BraTS cases found under: {data_dir}")
-
-        return files
+    if brats_files:
+        return brats_files
 
     if require_label:
         images = sorted(glob(os.path.join(data_dir, "imagesTr", "*.nii*")))
         labels = sorted(glob(os.path.join(data_dir, "labelsTr", "*.nii*")))
         if not images:
-            raise FileNotFoundError(f"No training images found under: {os.path.join(data_dir, 'imagesTr')}")
+            raise FileNotFoundError(
+                f"No training images found under: {os.path.join(data_dir, 'imagesTr')}"
+            )
         if not labels:
-            raise FileNotFoundError(f"No training labels found under: {os.path.join(data_dir, 'labelsTr')}")
+            raise FileNotFoundError(
+                f"No training labels found under: {os.path.join(data_dir, 'labelsTr')}"
+            )
         if len(images) != len(labels):
-            raise ValueError(f"Image/label count mismatch: {len(images)} images vs {len(labels)} labels")
-        return [{"image": image_path, "label": label_path} for image_path, label_path in zip(images, labels, strict=False)]
+            raise ValueError(
+                f"Image/label count mismatch: {len(images)} images vs {len(labels)} labels"
+            )
+        return [
+            {"image": image_path, "label": label_path}
+            for image_path, label_path in zip(images, labels, strict=False)
+        ]
 
     images_ts = sorted(glob(os.path.join(data_dir, "imagesTs", "*.nii*")))
     images_tr = sorted(glob(os.path.join(data_dir, "imagesTr", "*.nii*")))
     images = images_ts or images_tr
     if not images:
-        raise FileNotFoundError("No inference images found.")
+        raise FileNotFoundError(f"No inference images found under: {data_dir}")
     return [{"image": image_path} for image_path in images]
+
 
 def build_train_val_lists(
     data_dir: str, val_ratio: float = 0.2, seed: int = 42
@@ -74,25 +80,25 @@ def build_train_val_lists(
     if not (0.0 < val_ratio < 1.0):
         raise ValueError("val_ratio must be in (0, 1)")
 
-    g = torch.Generator()
-    g.manual_seed(seed)
-    idx = torch.randperm(len(files), generator=g).tolist()
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+    idx = torch.randperm(len(files), generator=generator).tolist()
 
     n_val = int(len(files) * val_ratio)
     n_val = max(1, n_val)
     n_val = min(n_val, len(files) - 1)
 
     val_idx = set(idx[:n_val])
-    train_files = [f for i, f in enumerate(files) if i not in val_idx]
-    val_files = [f for i, f in enumerate(files) if i in val_idx]
+    train_files = [file_item for i, file_item in enumerate(files) if i not in val_idx]
+    val_files = [file_item for i, file_item in enumerate(files) if i in val_idx]
     return train_files, val_files
 
 
 def _get_batch_size(cfg: Config) -> int:
-    bs = int(getattr(cfg, "batch_size", 1) or 1)
-    if bs <= 0:
+    batch_size = int(getattr(cfg, "batch_size", 1) or 1)
+    if batch_size <= 0:
         raise ValueError("batch_size must be > 0")
-    return bs
+    return batch_size
 
 
 def _dataloader_kwargs(cfg: Config) -> dict:
@@ -121,9 +127,9 @@ def _make_dataset(files: list[dict], transform, cfg: Config):
 
 def get_train_loader(cfg: Config) -> DataLoader:
     train_files, _ = build_train_val_lists(cfg.data_dir)
-    ds = _make_dataset(train_files, transform=get_train_transforms(cfg), cfg=cfg)
+    dataset = _make_dataset(train_files, transform=get_train_transforms(cfg), cfg=cfg)
     return DataLoader(
-        ds,
+        dataset,
         batch_size=_get_batch_size(cfg),
         shuffle=True,
         drop_last=False,
@@ -134,8 +140,14 @@ def get_train_loader(cfg: Config) -> DataLoader:
 
 def get_val_loader(cfg: Config) -> DataLoader:
     _, val_files = build_train_val_lists(cfg.data_dir)
-    ds = _make_dataset(val_files, transform=get_val_transforms(cfg), cfg=cfg)
-    return DataLoader(ds, batch_size=1, shuffle=False, drop_last=False, **_dataloader_kwargs(cfg))
+    dataset = _make_dataset(val_files, transform=get_val_transforms(cfg), cfg=cfg)
+    return DataLoader(
+        dataset,
+        batch_size=1,
+        shuffle=False,
+        drop_last=False,
+        **_dataloader_kwargs(cfg),
+    )
 
 
 def get_test_loader(cfg: Config | None = None, data_dir: str | None = None) -> DataLoader:
@@ -143,9 +155,9 @@ def get_test_loader(cfg: Config | None = None, data_dir: str | None = None) -> D
     if data_dir is not None:
         cfg.data_dir = data_dir
     test_files = build_file_list(cfg.data_dir, require_label=False)
-    ds = _make_dataset(test_files, transform=get_test_transforms(cfg), cfg=cfg)
+    dataset = _make_dataset(test_files, transform=get_test_transforms(cfg), cfg=cfg)
     return DataLoader(
-        ds,
+        dataset,
         batch_size=int(getattr(cfg, "infer_batch_size", 1) or 1),
         shuffle=False,
         drop_last=False,
