@@ -1,0 +1,45 @@
+import os
+import torch
+
+from src.config import Config
+from src.model import build_model
+from src.inferencer import Inferencer
+
+
+def main():
+    # --- EDIT THESE PATHS ---
+    ckpt_path = r"C:\Users\sakra\Documents\Repositories\brats2023_next\outputs\best.pt"
+    data_dir = r"C:\Users\sakra\Documents\Repositories\data"
+    output_dir = r"C:\Users\sakra\Documents\Repositories\outputs\masks"
+    # ------------------------
+
+    if not os.path.exists(ckpt_path):
+        raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
+
+    cfg = Config()
+    ckpt = torch.load(ckpt_path, map_location="cpu")
+
+    # Restore saved training config when available
+    saved_cfg = ckpt.get("config", {})
+    for k, v in saved_cfg.items():
+        if hasattr(cfg, k):
+            setattr(cfg, k, v)
+
+    # Override runtime paths
+    cfg.data_dir = data_dir
+    cfg.output_dir = output_dir
+
+    # Build the same model architecture used in training
+    model = build_model(name=cfg.model_name, cfg=cfg)
+
+    # Load best weights
+    model.load_state_dict(ckpt["model_state_dict"], strict=True)
+
+    # Run inference
+    Inferencer(model=model, cfg=cfg).run()
+
+    print(f"Inference complete. Outputs saved to: {cfg.output_dir}")
+
+
+if __name__ == "__main__":
+    main()
